@@ -6,8 +6,9 @@
     "dev": "astro dev",
     "start": "astro dev",
     "build": "astro build",
-    "prebuild": "bun run generate:10sen && bun run generate:kamihanki5sen && bun run generate:namahoso10sen",
+    "prebuild": "bun run generate.ts",
     "generate:10sen": "bun run generate_10sen.ts",
+    "generate:miru10": "bun run generate_miru10.ts",
     "generate:kamihanki5sen": "bun run kamihanki5sen_2026.ts",
     "generate:namahoso10sen": "bun run namahoso10sen_2026.ts",
     "preview": "wrangler dev",
@@ -24,7 +25,6 @@
     "astro": "^5.0.0",
     "csv-parse": "^7.0.1",
     "ky": "^1.7.4",
-    "p-map": "^7.0.4",
     "svelte": "^5.0.0",
     "tailwindcss": "^3.4.1",
     "valibot": "^1.0.0-beta.9"

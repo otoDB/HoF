@@ -1,6 +1,6 @@
 import { parse } from "csv-parse/sync";
 import ky from "ky";
-import resolveThumbnails from "./resolve_thumbnails";
+import resolveThumbnails from "./thumbnails";
 
 type Entry = {
   year: string;
@@ -69,8 +69,8 @@ export default async function generateFromSpreadsheet({
     const hit = job.url ? thumbnails.get(job.url) : undefined;
     return {
       ...job,
-      // シート上でタイトルが空の行は、解決できなければ URL を表示する
-      title: hit?.title ?? (job.title || (job.url ?? "")),
+      // シートの題名を使い、空の行だけ今の題名か URL で補う
+      title: job.title || hit?.title || (job.url ?? ""),
       thumbnail: hit?.thumbnail ?? null,
     };
   });
