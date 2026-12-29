@@ -1,10 +1,16 @@
-import { readFile, rename, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import pMap from "p-map";
 import * as v from "valibot";
 
-// roxy への問い合わせ結果のキャッシュ。リポジトリにコミットして使い回す
-const CACHE_PATH = new URL("./cache/roxy.json", import.meta.url);
-const { ROXY_CONCURRENCY = "2", ROXY_RETRY_MISSING } = process.env;
+// roxy への問い合わせ結果のキャッシュ。public/ に置いてサイトと一緒にデプロイし、
+// 次のビルドはデプロイ先から引き継ぐ
+const CACHE_PATH = new URL("./public/roxy.json", import.meta.url);
+const {
+  // 空文字にすると引き継がない
+  ROXY_CACHE_URL = "https://hof.otodb.net/roxy.json",
+  ROXY_CONCURRENCY = "2",
+  ROXY_RETRY_MISSING,
+} = process.env;
 const CONCURRENCY = Number(ROXY_CONCURRENCY);
 // 1 にすると、過去に「見つからない」と返された URL も問い合わせ直す
 const RETRY_MISSING = ROXY_RETRY_MISSING === "1";
@@ -63,7 +69,7 @@ async function requestWithRetry(url: string): Promise<Result> {
   return result;
 }
 
-async function readCache(): Promise<Cache> {
+async function readLocalCache(): Promise<Cache> {
   try {
     return JSON.parse(await readFile(CACHE_PATH, "utf8"));
   } catch (e) {
@@ -72,12 +78,36 @@ async function readCache(): Promise<Cache> {
   }
 }
 
+// 取得に失敗したまま続けると、空に近いキャッシュで上書きしてデプロイしてしまう。
+// まだデプロイされていない (404) 場合を除き、ビルドを失敗させる
+async function fetchDeployedCache(): Promise<Cache> {
+  if (!ROXY_CACHE_URL) return {};
+  const res = await fetch(ROXY_CACHE_URL, {
+    signal: AbortSignal.timeout(60000),
+  });
+  if (res.status === 404) return {};
+  if (!res.ok) {
+    throw new Error(`cannot fetch ${ROXY_CACHE_URL}: HTTP ${res.status}`);
+  }
+  return (await res.json()) as Cache;
+}
+
+async function readCache(): Promise<Cache> {
+  const cache = await fetchDeployedCache();
+  for (const [url, value] of Object.entries(await readLocalCache())) {
+    // 手元の「見つからない」で、解決済みのものを消さない
+    if (value !== null || cache[url] === undefined) cache[url] = value;
+  }
+  return cache;
+}
+
 async function writeCache(cache: Cache) {
   // 差分が読めるように、キー順で1件1行にする
   const lines = Object.keys(cache)
     .toSorted()
     .map((k) => `${JSON.stringify(k)}: ${JSON.stringify(cache[k])}`);
   const tmpPath = new URL(`${CACHE_PATH.href}.tmp`);
+  await mkdir(new URL(".", CACHE_PATH), { recursive: true });
   await writeFile(tmpPath, `{\n${lines.join(",\n")}\n}\n`);
   await rename(tmpPath, CACHE_PATH);
 }
@@ -123,7 +153,8 @@ export default async function resolveThumbnails(
     { concurrency: CONCURRENCY },
   );
 
-  if (done > 0) await writeCache(cache);
+  // 新しく解決したものが無くても、デプロイするために書き出す
+  await writeCache(cache);
 
   // 失敗してもビルドは通すので、原因はここに残す
   for (const [reason, count] of failures) {
