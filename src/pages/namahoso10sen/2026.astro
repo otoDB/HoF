@@ -1,0 +1,44 @@
+---
+import NormalLayout from "../../layouts/Default.astro";
+// biome-ignore lint/style/useImportType: <explanation>
+import Card from "../../components/Card.astro";
+import type { ComponentProps } from "astro/types";
+import data from "../../data/namahoso10sen/2026.json";
+
+export async function getStaticPaths() {
+  return Object.keys(data).map((year) => ({ params: { year } }));
+}
+
+const a: [string, ComponentProps<typeof Card>[]][] = Object.entries(
+  Object.groupBy(
+    data,
+    ({ count }) => count,
+  ),
+)
+  .toSorted(([a], [b]) => Number.parseInt(b, 10) - Number.parseInt(a, 10))
+  .map(([b, c]) => [
+    b,
+    // biome-ignore lint/style/noNonNullAssertion: <explanation>
+    c!.map(({ count, ...rest }) => ({ ...rest })),
+  ]);
+---
+
+<NormalLayout title={`生放送で見たい音MAD10選2026`}>
+  <p class="text-slate-900 mb-4 text-center">
+    <a href=`https://docs.google.com/spreadsheets/d/1cfdbUylRpDeyYgmWZwyro5O0OdTo3bz5AWz3NOcyf_c/edit?gid=675592253#gid=675592253`>スプレッドシート</a>
+  </p>
+  <div class="mt-8 flex flex-col gap-y-4">
+    {
+      a.map(([b, c]) =>
+        <div>
+          <h2 class="text-2xl text-slate-950">{b}票</h2>
+          <div class="mt-2 grid grid-cols-1 gap-y-4">
+            {c.map((w) =>
+              <Card {...w}></Card>
+            )}
+          </div>
+        </div>
+      )
+    }
+  </div>
+</NormalLayout>
