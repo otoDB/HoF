@@ -1,7 +1,6 @@
 import { parse } from "csv-parse/sync";
 import ky from "ky";
-import pMap from "p-map";
-import * as v from "valibot";
+import resolveThumbnails from "./resolve_thumbnails";
 
 type Entry = {
   year: string;
@@ -9,58 +8,6 @@ type Entry = {
   url: string | null;
   title: string;
 };
-
-type Resolved = Entry & { thumbnail: string | null };
-
-const roxySchema = v.object({
-  status: v.literal("ok"),
-  payload: v.object({
-    title: v.string(),
-    url: v.string(),
-    thumbnail: v.string(),
-  }),
-});
-
-async function resolveJob(job: Entry): Promise<Resolved> {
-  const { year, count, url } = job;
-  // シート上でタイトルが空の行は、解決できなければ URL を表示する
-  const title = job.title || (url ?? "");
-  if (!url) {
-    return { year, count, title, url, thumbnail: null };
-  }
-
-  const roxyUrl = new URL("https://roxy.otodb.net/json");
-  roxyUrl.searchParams.set("q", url);
-
-  try {
-    const roxyData = v.safeParse(
-      roxySchema,
-      await ky
-        .get(roxyUrl, {
-          retry: { limit: 3, methods: ["get"] },
-          timeout: 20000,
-          throwHttpErrors: false,
-        })
-        .json(),
-    );
-
-    if (!roxyData.success) {
-      return { year, count, title, url, thumbnail: null };
-    }
-
-    console.log(`resolved: ${url}`);
-    return {
-      year,
-      count,
-      url,
-      title: roxyData.output.payload.title,
-      thumbnail: roxyData.output.payload.thumbnail,
-    };
-  } catch (e) {
-    console.error(e);
-    return { year, count, title, url, thumbnail: null };
-  }
-}
 
 type Source = {
   name: string;
@@ -117,14 +64,16 @@ export default async function generateFromSpreadsheet({
 
   console.log(`queueing: ${name}/${year} (${jobs.length} items)`);
 
-  // p-map が同時実行数を絞りつつ、入力順を保った結果配列を返す
-  let resolved = await pMap(jobs, resolveJob, { concurrency: 8 });
-  // roxy は混み合うと失敗を返すので、取れなかった分だけ少ない同時実行数で取り直す
-  for (let i = 0; i < 2; i++) {
-    resolved = await pMap(resolved, (r) => (r.thumbnail ? r : resolveJob(r)), {
-      concurrency: 2,
-    });
-  }
+  const thumbnails = await resolveThumbnails(jobs.map(({ url }) => url));
+  const resolved = jobs.map((job) => {
+    const hit = job.url ? thumbnails.get(job.url) : undefined;
+    return {
+      ...job,
+      // シート上でタイトルが空の行は、解決できなければ URL を表示する
+      title: hit?.title ?? (job.title || (job.url ?? "")),
+      thumbnail: hit?.thumbnail ?? null,
+    };
+  });
 
   await Bun.write(outputPath, `${JSON.stringify(resolved, null, 2)}\n`);
 

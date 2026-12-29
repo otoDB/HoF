@@ -1,0 +1,9 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "otodb-hof",
+  "compatibility_date": "2026-12-29",
+  // Worker のコードは持たず、dist を静的ファイルとして配信するだけ
+  "assets": {
+    "directory": "./dist"
+  }
+}
