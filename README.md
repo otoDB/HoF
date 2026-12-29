@@ -7,13 +7,12 @@ https://hof.otodb.net/
 
 ## サムネイルのキャッシュ
 
-タイトルとサムネイルの URL は [roxy](https://github.com/otoDB/roxy) から取得し，`public/roxy.json` にキャッシュする．
-このファイルは git で管理せず，サイトと一緒にデプロイする．
-ビルドは https://hof.otodb.net/roxy.json を引き継いで，そこに無い URL だけを問い合わせる．
+タイトルとサムネイルの URL は [roxy](https://github.com/otoDB/roxy) から取得し，`cache/roxy.json` にキャッシュする．
+ビルドはキャッシュに無い URL だけを問い合わせる．
 
-- 引き継ぎ元は `ROXY_CACHE_URL` で変えられる（空文字にすると引き継がない）．404 以外で取得に失敗すると，ビルドは失敗する．
-- roxy が「見つからない」と返した URL は `null` として記録し，次からは問い合わせない．問い合わせ直すには `ROXY_RETRY_MISSING=1`．
-- ビルドする環境から `roxy.otodb.net` と `hof.otodb.net` に届く必要がある（Cloudflare のチャレンジがかかると失敗する）．
+- 一覧を増やしたら，手元で `bun run prebuild` を実行して `cache/roxy.json` をコミットする．
+- roxy が「見つからない」と返した URL は `null` として記録し，次からは問い合わせない．問い合わせ直すには `ROXY_RETRY_MISSING=1 bun run prebuild`．
+- 取得済みの内容を更新するには，該当する行を消してから `bun run prebuild`．
 
 ## License
 

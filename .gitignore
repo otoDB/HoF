@@ -18,6 +18,3 @@ dist/
 lefthook-local.yml
 
 src/data/*.json
-
-# roxyの問い合わせキャッシュ（デプロイ先のroxy.jsonを引き継ぐ）
-public/roxy.json*
