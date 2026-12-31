@@ -11,6 +11,7 @@
     "generate:miru10": "bun run generate_miru10.ts",
     "generate:kamihanki5sen": "bun run kamihanki5sen_2026.ts",
     "generate:namahoso10sen": "bun run namahoso10sen_2026.ts",
+    "generate:kakuresugi": "bun run kakuresugi_2026.ts",
     "preview": "wrangler dev",
     "typecheck": "tsc --noEmit",
     "check": "biome check .",

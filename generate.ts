@@ -6,3 +6,4 @@ await import("./generate_10sen");
 await import("./generate_miru10");
 await import("./kamihanki5sen_2026");
 await import("./namahoso10sen_2026");
+await import("./kakuresugi_2026");
