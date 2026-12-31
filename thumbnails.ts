@@ -165,7 +165,7 @@ export default async function resolveThumbnails(
     }
     if (hit?.thumbnail) continue;
 
-    const id = keys[0]?.match(/^niconico:((sm|so|nm)\d+)$/)?.[1];
+    const id = keys[0]?.match(/^niconico:((sm|so|nm|ss)\d+)$/)?.[1];
     if (id) missing.set(id, [...(missing.get(id) ?? []), url]);
   }
 
