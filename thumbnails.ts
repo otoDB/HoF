@@ -1,13 +1,10 @@
 import * as v from "valibot";
 
 // 動画の URL からサムネイルと題名を引く。
-// otoDB に登録済みのものは、otoDB が日次で書き出す索引から引き、
+// otoDB に登録済みのものは、otoDB の DB を公開している SQLBin から引き、
 // それ以外のニコニコ動画はニコニコの検索 API でまとめて引く
 
-const {
-  // 手元で試すときは file:// の URL も指定できる
-  OTODB_SNAPSHOT_URL = "https://otodb.net/snapshot.json",
-} = process.env;
+const SQLBIN_URL = "https://sqlbin.otodb.net/";
 const NICONICO_API_URL =
   "https://snapshot.search.nicovideo.jp/api/v2/snapshot/video/contents/search";
 // ニコニコの検索 API が 1 回で返せる件数の上限
@@ -16,13 +13,64 @@ const USER_AGENT = "otodb-hof";
 
 export type Thumbnail = { title?: string; thumbnail?: string };
 
-const snapshotSchema = v.object({
-  version: v.literal(1),
-  sources: v.record(
-    v.string(),
-    v.object({ title: v.string(), thumbnail: v.optional(v.string()) }),
-  ),
-});
+// 投稿 (`{platform}:{source_id}`) ごとの題名とサムネイル。
+// サムネイルの選び方は otoDB の作品のもの (MediaWork.thumbnail) に合わせる。
+// SQLBin の書き出しは行数の上限で黙って打ち切られるので、1 行にまとめて返させる
+const SOURCES_SQL = `
+WITH source AS (
+  SELECT
+    id, media_id, platform, source_id, url, title,
+    coalesce(
+      'https://cdn.otodb.net/t/' || substr(thumbnail_hash, 1, 2) || '/' ||
+        substr(thumbnail_hash, 3, 2) || '/' || thumbnail_hash || '.' ||
+        CASE thumbnail_mime WHEN 1 THEN 'jpg' WHEN 2 THEN 'png' WHEN 3 THEN 'webp' END,
+      nullif(thumbnail_url, '')
+    ) AS thumbnail
+  FROM otodb_worksource
+),
+first_source AS (
+  SELECT DISTINCT ON (media_id) media_id, thumbnail
+  FROM source
+  WHERE media_id IS NOT NULL AND thumbnail IS NOT NULL
+  ORDER BY media_id, id
+)
+SELECT json_object_agg(
+  CASE s.platform
+    WHEN 1 THEN 'youtube'
+    WHEN 2 THEN 'niconico'
+    WHEN 3 THEN 'bilibili'
+    WHEN 4 THEN 'soundcloud'
+    WHEN 5 THEN 'twitter'
+    WHEN 6 THEN 'acfun'
+    WHEN 7 THEN 'otomad.site'
+    ELSE s.platform::text
+  END || ':' ||
+  -- SoundCloud の source_id は URL から分からないので、URL のパスで引けるようにする
+  CASE s.platform
+    WHEN 4 THEN rtrim(regexp_replace(s.url, '^https?://[^/]+/', ''), '/')
+    ELSE s.source_id
+  END,
+  json_strip_nulls(json_build_object(
+    'title', coalesce(w.title, s.title, ''),
+    'thumbnail', coalesce(t.thumbnail, f.thumbnail, nullif(w._thumbnail, ''), s.thumbnail)
+  ))
+) AS sources
+FROM source s
+LEFT JOIN otodb_mediawork m ON m.id = s.media_id
+-- 統合された作品は、統合先のものを使う
+LEFT JOIN otodb_mediawork w ON w.id = coalesce(m.moved_to_id, m.id)
+LEFT JOIN source t ON t.id = w.thumbnail_source_id
+LEFT JOIN first_source f ON f.media_id = w.id
+`;
+
+const sourcesSchema = v.tuple([
+  v.object({
+    sources: v.record(
+      v.string(),
+      v.object({ title: v.string(), thumbnail: v.optional(v.string()) }),
+    ),
+  }),
+]);
 
 const niconicoSchema = v.object({
   data: v.array(
@@ -44,8 +92,7 @@ async function fetchJson(url: URL): Promise<unknown> {
         headers: { "User-Agent": USER_AGENT },
         signal: AbortSignal.timeout(60000),
       });
-      // file:// の応答は status が 0 や 200 になる
-      if (url.protocol !== "file:" && !res.ok) {
+      if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
       return await res.json();
@@ -53,17 +100,20 @@ async function fetchJson(url: URL): Promise<unknown> {
       error = e;
     }
   }
-  throw new Error(`cannot fetch ${url}`, { cause: error });
+  throw new Error(`cannot fetch ${url.origin}${url.pathname}`, {
+    cause: error,
+  });
 }
 
-let snapshot: ReturnType<typeof fetchSnapshot> | undefined;
+let otodb: ReturnType<typeof fetchOtodb> | undefined;
 
-async function fetchSnapshot() {
-  const { sources } = v.parse(
-    snapshotSchema,
-    await fetchJson(new URL(OTODB_SNAPSHOT_URL)),
-  );
-  console.log(`snapshot: ${Object.keys(sources).length} sources`);
+async function fetchOtodb() {
+  const url = new URL(SQLBIN_URL);
+  url.searchParams.set("sql", SOURCES_SQL);
+  url.searchParams.set("export", "json");
+
+  const [{ sources }] = v.parse(sourcesSchema, await fetchJson(url));
+  console.log(`otodb: ${Object.keys(sources).length} sources`);
   return sources;
 }
 
@@ -112,7 +162,10 @@ export function sourceKeys(url: string): string[] {
       return first === "v" && second ? [`acfun:${second}`] : [];
     case "otomad.site":
       return first === "notes" && second ? [`otomad.site:${second}`] : [];
-    // SoundCloud の source_id は URL から分からない
+    case "soundcloud.com":
+      return first && second
+        ? [`soundcloud:${[first, second, third].filter(Boolean).join("/")}`]
+        : [];
     default:
       return [];
   }
@@ -147,8 +200,8 @@ async function fetchNiconico(ids: string[]) {
 export default async function resolveThumbnails(
   urls: (string | null)[],
 ): Promise<Map<string, Thumbnail>> {
-  snapshot ??= fetchSnapshot();
-  const sources = await snapshot;
+  otodb ??= fetchOtodb();
+  const sources = await otodb;
 
   const resolved = new Map<string, Thumbnail>();
   // 索引にサムネイルが無いニコニコ動画
@@ -165,7 +218,7 @@ export default async function resolveThumbnails(
     }
     if (hit?.thumbnail) continue;
 
-    const id = keys[0]?.match(/^niconico:((sm|so|nm)\d+)$/)?.[1];
+    const id = keys[0]?.match(/^niconico:((sm|so|nm|ss)\d+)$/)?.[1];
     if (id) missing.set(id, [...(missing.get(id) ?? []), url]);
   }
 
