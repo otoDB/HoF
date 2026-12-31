@@ -2,6 +2,8 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "otodb-hof",
   "compatibility_date": "2026-12-29",
+  // main 以外のブランチのプレビュー (wrangler preview) に必要。中身は空でよい
+  "previews": {},
   // Worker のコードは持たず、dist を静的ファイルとして配信するだけ
   "assets": {
     "directory": "./dist"
