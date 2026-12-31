@@ -9,22 +9,24 @@ import kakuresugi_2026 from "../data/kakuresugi/2026.json";
 import kamihanki5sen_2026 from "../data/kamihanki5sen/2026.json";
 import namahoso10sen_2026 from "../data/namahoso10sen/2026.json";
 
-const slides10sen: ComponentProps<typeof TopSlides>[] = Object.entries(
-  data10sen,
-)
-  .toReversed()
-  .map(([year, values]) => {
-    return {
-      href: `/10sen/${year}`,
-      title: `音MAD作者が選ぶ${year}年の音MAD10選`,
-      c: values.slice(0, 8).map(({ title, thumbnail }) => ({
-        title,
-        thumbnail: thumbnail,
-      })),
-    };
-  });
+// publishedAt は一覧の公開日（YYYY-MM-DD）で，新しい順に並べるのに使う
+type Slide = ComponentProps<typeof TopSlides> & { publishedAt: string };
 
-const slides_kamihanki5sen2026 : ComponentProps<typeof TopSlides> = {
+const slides10sen: Slide[] = Object.entries(data10sen).map(([year, values]) => {
+  return {
+    // 10選は例年 12/31 に公開される
+    publishedAt: `${year}-12-31`,
+    href: `/10sen/${year}`,
+    title: `音MAD作者が選ぶ${year}年の音MAD10選`,
+    c: values.slice(0, 8).map(({ title, thumbnail }) => ({
+      title,
+      thumbnail: thumbnail,
+    })),
+  };
+});
+
+const slides_kamihanki5sen2026: Slide = {
+  publishedAt: "2026-07-26",
   title: "2026年 上半期音MAD5選",
   href: "/kamihanki5sen/2026",
   c: kamihanki5sen_2026.slice(0, 8).map(({ title,thumbnail }) => ({
@@ -33,7 +35,8 @@ const slides_kamihanki5sen2026 : ComponentProps<typeof TopSlides> = {
       })),
 }
 
-const slides_namahoso10sen2026: ComponentProps<typeof TopSlides> = {
+const slides_namahoso10sen2026: Slide = {
+  publishedAt: "2026-12-28",
   title: "生放送で見たい音MAD10選2026",
   href: "/namahoso10sen/2026",
   c: namahoso10sen_2026.slice(0, 8).map(({ title, thumbnail }) => ({
@@ -42,7 +45,8 @@ const slides_namahoso10sen2026: ComponentProps<typeof TopSlides> = {
   })),
 };
 
-const slides_kakuresugi2026: ComponentProps<typeof TopSlides> = {
+const slides_kakuresugi2026: Slide = {
+  publishedAt: "2026-12-29",
   title: "2026年の隠れすぎた名作音MAD",
   href: "/kakuresugi/2026",
   c: kakuresugi_2026.slice(0, 8).map(({ title, thumbnail }) => ({
@@ -50,6 +54,13 @@ const slides_kakuresugi2026: ComponentProps<typeof TopSlides> = {
     thumbnail: thumbnail,
   })),
 };
+
+const slides = [
+  slides_kakuresugi2026,
+  slides_namahoso10sen2026,
+  slides_kamihanki5sen2026,
+  ...slides10sen,
+].toSorted((a, b) => b.publishedAt.localeCompare(a.publishedAt));
 
 /*
 const miru10: ComponentProps<typeof TopSlides>[] = await Promise.all(
@@ -80,10 +91,7 @@ const miru10: ComponentProps<typeof TopSlides>[] = await Promise.all(
     >に登録された画像データなどで網羅するようにしていますが、otoDBに登録されていない場合やデバイス規制などの技術的な問題で、視聴可能な動画のサムネイルが取得出来ていないケースがありますので、あくまで参考程度にしてください。
   </p>
   <div class="flex flex-col gap-y-8">
-    <TopSlides {...slides_kakuresugi2026} />
-    <TopSlides {...slides_namahoso10sen2026} />
-    { <TopSlides {...slides_kamihanki5sen2026} />}
-    {slides10sen.map((props) => <TopSlides {...props} />)}
+    {slides.map(({ publishedAt, ...props }) => <TopSlides {...props} />)}
     {
       /*
       miru10.map((props) => (
