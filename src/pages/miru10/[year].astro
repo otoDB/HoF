@@ -1,16 +1,12 @@
 ---
 import NormalLayout from "../../layouts/Default.astro";
-import fetchMiru10 from "../../data/fetchMiru10";
+import data from "../../data/miru10.json";
 // biome-ignore lint/style/useImportType: <explanation>
 import Card from "../../components/Card.astro";
 import type { ComponentProps } from "astro/types";
 
-const data = await fetchMiru10();
-
 export async function getStaticPaths() {
-  return Object.keys(await fetchMiru10()).map((year) => ({
-    params: { year },
-  }));
+  return Object.keys(data).map((year) => ({ params: { year } }));
 }
 
 const { year } = Astro.params;
@@ -18,7 +14,7 @@ const { year } = Astro.params;
 const a: [string, ComponentProps<typeof Card>[]][] = Object.entries(
   Object.groupBy(
     // biome-ignore lint/style/noNonNullAssertion: <explanation>
-    data[year]!,
+    data[year as keyof typeof data]!,
     ({ count }) => count,
   ),
 )
